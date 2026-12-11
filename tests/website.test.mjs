@@ -47,6 +47,21 @@ test('fetch and provider errors propagate without applying fields unless fallbac
  const fallbackResult=await extractWebsiteBrief('https://example.com/',{fetchPage:page,fallback:fallbackWebsiteBrief,generate:async()=>{throw new Error('provider unavailable');}});
  assert.ok(fallbackResult.data.description.value.includes('Acme Notes'));
 });
+test('invalid AI citations recover to a source-backed fallback preview',async()=>{
+ const result=await extractWebsiteBrief('https://example.com/',{fetchPage:page,fallback:fallbackWebsiteBrief,generate:async()=>({...data(),audience:field('everyone','invented quote')})});
+ assert.ok(result.data.description.value.includes('Acme Notes'));
+ for(const f of [result.data.name,result.data.description,result.data.audience,...result.data.features,result.data.cta])if(f.value)assert.ok(text.includes(f.quote));
+});
+test('fallback ignores metadata and quotes beyond the AI source excerpt',async()=>{
+ const source=(text+' ').repeat(310)+' Join the exclusive late-page club.';
+ let fallbackText;
+ const result=await extractWebsiteBrief('https://example.com/',{fetchPage:async()=>({url:'https://example.com/',text:source,html:'<title>Unseen metadata</title>'}),generate:async()=>{throw new Error('provider unavailable');},fallback:p=>{fallbackText=p.text;return fallbackWebsiteBrief(p);}});
+ assert.equal(fallbackText,source.slice(0,24000));
+ for(const f of [result.data.name,result.data.description,result.data.audience,...result.data.features,result.data.cta])if(f.value)assert.ok(source.slice(0,24000).includes(f.quote));
+});
+test('fabricated fallback citations are still rejected',async()=>{
+ await assert.rejects(extractWebsiteBrief('https://example.com/',{fetchPage:page,generate:async()=>{throw new Error('provider unavailable');},fallback:()=>({...data(),name:field('Invented','invented quote')})}),/could not be traced/);
+});
 test('apply selects only approved fields and appends notes without changing user constraints',async()=>{
  const result=await extract();const original={...SAMPLE,name:'Keep me',description:'My description',readme:'My notes',goal:'My goal',channels:['Discord']};
  const next=applyWebsiteFields(original,result,['description','features']);assert.equal(next.name,'Keep me');assert.equal(next.description,result.data.description.value);assert.equal(next.goal,'My goal');assert.equal(next.budget,original.budget);assert.equal(next.capacity,original.capacity);assert.deepEqual(next.channels,['Discord']);assert.match(next.readme,/My notes\n\nWebsite source:/);assert.equal(original.description,'My description');
