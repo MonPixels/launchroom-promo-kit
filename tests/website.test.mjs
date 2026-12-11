@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { Readable } from 'node:stream';
-import { extractWebsiteBrief, fetchWebsite, publicIPv4, publicURL } from '../lib/website.mjs';
+import { gzipSync } from 'node:zlib';
+import { cleanAPIKey, extractWebsiteBrief, fallbackWebsiteBrief, fetchWebsite, JSON_MODE_REQUIREMENT, publicIPv4, publicURL } from '../lib/website.mjs';
 import { applyWebsiteFields } from '../lib/website-brief.mjs';
 import { SAMPLE } from '../lib/domain.mjs';
 
@@ -11,11 +12,12 @@ const field=(value='',quote=value)=>({value,quote});
 const data=()=>({name:field('Acme Notes'),description:field('A collaborative notebook for small teams.','collaborative notebook for small teams.'),audience:field('small teams'),features:[field('Share notebooks.')],cta:field('Start free.'),ctaUrl:field()});
 const page=async()=>({url:'https://example.com/',text});
 const extract=(value=data(),fetchPage=page)=>extractWebsiteBrief('https://example.com/',{fetchPage,generate:async()=>value});
-function transport({html='<h1>Acme</h1><script>secret()</script><style>hidden</style><p>Notes &amp; more</p>',status=200,type='text/html',inspect=()=>{}}={}){
+function transport({html='<h1>Acme</h1><script>secret()</script><style>hidden</style><p>Notes &amp; more</p>',status=200,type='text/html',headers={},inspect=()=>{}}={}){
  return (_url,options,callback)=>{
   inspect(options);
   const r=new EventEmitter();r.setTimeout=()=>{};r.destroy=e=>{r.emit('error',e);r.emit('close');};r.end=()=>queueMicrotask(()=>{
-   const res=Readable.from([Buffer.from(html)]);res.statusCode=status;res.headers={'content-type':type};callback(res);res.on('end',()=>r.emit('close'));res.on('close',()=>r.emit('close'));
+   const body=Buffer.isBuffer(html)?html:Buffer.from(html);
+   const res=Readable.from([body]);res.statusCode=status;res.headers={'content-type':type,...headers};callback(res);res.on('end',()=>r.emit('close'));res.on('close',()=>r.emit('close'));
   });return r;
  };
 }
@@ -24,19 +26,26 @@ const publicDNS=async()=>[{address:'93.184.216.34',family:4}];
 test('website extraction returns supported fields and source quotes',async()=>{
  const result=await extract();assert.equal(result.data.name.value,'Acme Notes');assert.equal(result.url,'https://example.com/');assert.equal(result.data.audience.quote,'small teams');
 });
+test('cleanAPIKey trims whitespace and surrounding quotes and JSON_MODE_REQUIREMENT includes json',()=>{
+ assert.equal(cleanAPIKey('  "sk-test-123" \n'),'sk-test-123');
+ assert.equal(cleanAPIKey(" 'sk-test-456' "),'sk-test-456');
+ assert.match(JSON_MODE_REQUIREMENT,/json/i);
+});
 test('unsupported fields may stay blank; incomplete pages do not invent fields',async()=>{
  const value={...data(),audience:field(),cta:field(),features:[]};const result=await extract(value);assert.equal(result.data.audience.value,'');assert.deepEqual(result.data.features,[]);
  await assert.rejects(extract(data(),async()=>({url:'https://example.com/',text:'Loading…'})),/too little readable text/);
  await assert.rejects(extract({name:field(),description:field(),audience:field(),features:[],cta:field(),ctaUrl:field()}),/No supported product/);
 });
-test('malformed AI output, fake citations and unrelated CTA URLs are rejected',async()=>{
+test('malformed AI output, fake citations and unrelated CTA URLs are rejected when no fallback is configured',async()=>{
  await assert.rejects(extract('not json'),SyntaxError);await assert.rejects(extract({name:'wrong'}));
  await assert.rejects(extract({...data(),audience:field('everyone','invented quote')}),/could not be traced/);
  await assert.rejects(extract({...data(),ctaUrl:field('https://evil.example/','Start free.')}),/source website/);
 });
-test('fetch and provider errors propagate without applying fields',async()=>{
+test('fetch and provider errors propagate without applying fields unless fallback is enabled',async()=>{
  await assert.rejects(extract(data(),async()=>{throw new Error('Source request timed out.');}),/timed out/);
  await assert.rejects(extractWebsiteBrief('https://example.com/',{fetchPage:page,generate:async()=>{throw new Error('provider unavailable');}}),/provider unavailable/);
+ const fallbackResult=await extractWebsiteBrief('https://example.com/',{fetchPage:page,fallback:fallbackWebsiteBrief,generate:async()=>{throw new Error('provider unavailable');}});
+ assert.ok(fallbackResult.data.description.value.includes('Acme Notes'));
 });
 test('apply selects only approved fields and appends notes without changing user constraints',async()=>{
  const result=await extract();const original={...SAMPLE,name:'Keep me',description:'My description',readme:'My notes',goal:'My goal',channels:['Discord']};
@@ -61,26 +70,26 @@ test('page metadata is included in the extracted text',async()=>{
  const result=await fetchWebsite('https://example.com/',{resolve:publicDNS,requestHTTPS:transport({html})});
  assert.equal(result.text,'Acme & Co Notes for teams Share it Body');
 });
-test('oversize abort preserves the actionable size error',async()=>{
- const requestHTTPS=(_url,_options,callback)=>{
-  const r=new EventEmitter();r.setTimeout=()=>{};r.end=()=>queueMicrotask(()=>{
-   const res=new EventEmitter();res.statusCode=200;res.headers={'content-type':'text/html'};
-   res.destroy=()=>{res.emit('aborted');r.emit('close');};callback(res);
-   res.emit('data',Buffer.alloc(2000001));
-  });return r;
- };
- await assert.rejects(fetchWebsite('https://example.com/',{resolve:publicDNS,requestHTTPS}),/Source exceeds 2 MB/);
-});
-
-test('fetch accepts pages above the old cap and at the 2 MB boundary',async()=>{
- for(const bytes of [500001,2000000]) {
+test('fetch supports large pages without artificial size caps, redirects, and gzip responses',async()=>{
+ for(const bytes of [500001,2500000]) {
   const html='<p>'+text+'</p>'+' '.repeat(bytes-Buffer.byteLength('<p>'+text+'</p>'));
   const result=await extractWebsiteBrief('https://example.com/',{fetchPage:url=>fetchWebsite(url,{resolve:publicDNS,requestHTTPS:transport({html})}),generate:async()=>data()});
   assert.equal(result.data.name.value,'Acme Notes');
  }
+ const compressed=gzipSync(Buffer.from('<html><head><title>Acme Notes</title></head><body><p>'+text+'</p></body></html>'));
+ const gzResult=await fetchWebsite('https://example.com/',{resolve:publicDNS,requestHTTPS:transport({html:compressed,headers:{'content-encoding':'gzip'}})});
+ assert.match(gzResult.text,/Acme Notes/);
+ let calls=0;
+ const redirecting=(url,options,callback)=>{
+  calls++;
+  if(calls===1)return transport({status:301,headers:{location:'https://example.com/about'}})(url,options,callback);
+  return transport({html:'<p>'+text+'</p>'})(url,options,callback);
+ };
+ const redirected=await fetchWebsite('https://example.com/',{resolve:publicDNS,requestHTTPS:redirecting});
+ assert.equal(redirected.url,'https://example.com/about');
 });
-test('safe fetch rejects redirects, error responses, non-text and oversized pages',async()=>{
+test('safe fetch rejects error responses, redirect loops, and non-text responses',async()=>{
  for(const status of [301,302,404,500])await assert.rejects(fetchWebsite('https://example.com/',{resolve:publicDNS,requestHTTPS:transport({status})}),/redirect or error/);
+ await assert.rejects(fetchWebsite('https://example.com/',{resolve:publicDNS,requestHTTPS:transport({status:302,headers:{location:'https://example.com/loop'}})}),/Too many redirects/);
  await assert.rejects(fetchWebsite('https://example.com/',{resolve:publicDNS,requestHTTPS:transport({type:'application/pdf'})}),/HTML and plain text/);
- await assert.rejects(fetchWebsite('https://example.com/',{resolve:publicDNS,requestHTTPS:transport({html:'x'.repeat(2000001)})}),/2 MB/);
 });
