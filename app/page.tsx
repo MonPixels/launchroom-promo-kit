@@ -24,7 +24,7 @@ export default function Home() {
     {msg && <div className="notice success" role="status">{msg}</div>}
     <div className="dash-head"><h2>Your campaigns</h2><span className="tag">Stored in this browser</span></div>
     {projects.length === 0 ? <div className="card empty"><h3>No campaigns yet</h3><p>Start with the sample or your own product.</p></div> :
-      <div className="grid">{projects.map(p => <article className="card" key={p.id}><h3>{p.brief.name}</h3><p>{p.brief.goal}</p><div className="meta">Updated {new Date(p.updatedAt).toLocaleString()}</div><div className="actions" style={{ marginTop: 14 }}><Link className="button" href={`/c/${p.id}/sources`}>Open</Link><button className="button danger" onClick={async () => { if (confirm('Delete this campaign from this browser?')) { await removeProject(p.id); refresh(); } }}>Delete</button></div></article>)}</div>}
+      <div className="grid">{projects.map(p => <article className="card" key={p.id}><h3>{p.brief.name}</h3><p>{p.brief.goal}</p><div className="meta">Updated {new Date(p.updatedAt).toLocaleString()}</div><div className="actions" style={{ marginTop: 14 }}><Link className="button" href={`/c/${p.id}/strategy`}>Open</Link><button className="button danger" onClick={async () => { if (confirm('Delete this campaign from this browser?')) { await removeProject(p.id); refresh(); } }}>Delete</button></div></article>)}</div>}
     <p className="footer">Launchroom never posts for you, never claims guaranteed results, and uses only facts you approve.</p>
   </main>;
 }

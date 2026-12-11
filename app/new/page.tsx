@@ -19,7 +19,7 @@ async function next(){
  }
  const e=valid(current);setErr(e);if(e)return;
  if(step<3)return setStep(step+1);
- const p=createProject(current);await saveProject(p);router.push(`/c/${p.id}/sources`);
+ const p=createProject(current);await saveProject(p);router.push(`/c/${p.id}/strategy`);
 }
 return <main className="shell"><header className="top"><a className="brand" href="/">Launch<i/>room</a><span className="tag">Step {step+1} of 4 · {steps[step]}</span></header><div className="page-head" style={{marginTop:32}}><div><h1>New campaign</h1><p>Be specific. The agent only uses facts you provide or approve.</p></div><button className="button ghost" onClick={()=>{setB(SAMPLE);setErr('');}}>Load sample</button></div>{step===0&&<WebsiteImport brief={b} onApply={next=>{setB(next);setErr('');}} onPreviewChange={setPreview}/>}<section className="card"><div className="form">
 {step===0&&<>{field('name','Product name')}{field('url','Public URL (optional)')}{field('description','What is it and who is it for?',true,true)}{field('readme','README or extra notes (optional)',true,true)}<label>Brand colour<input type="color" value={b.color} onChange={e=>set('color',e.target.value)}/></label><label>Logo (optional)<input type="file" accept="image/*" onChange={async e=>set('logo',(await readFiles(e))[0]||'')}/></label><label className="wide">Real product screenshots (optional)<input type="file" accept="image/*" multiple onChange={async e=>set('screenshots',await readFiles(e))}/>{b.screenshots.length>0&&<span className="small">{b.screenshots.length} screenshot(s) attached</span>}</label></>}

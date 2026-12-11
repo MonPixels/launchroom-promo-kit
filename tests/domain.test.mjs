@@ -6,31 +6,31 @@ const item = (id, extra = {}) => ({ id, title: id, body: 'x', source: 'brief', e
 
 test('locked items survive regeneration and editItem saves edits before locking', () => {
   let p = createProject(SAMPLE, 'a');
-  p = updateStage(p, 'sources', { summary: '', assumptions: [], questions: [], items: [item('f1', { body: 'mine' })] });
-  p = editItem(p, 'sources', 'f1', { body: 'edited' });
-  assert.equal(p.data.sources.items.find(i => i.id === 'f1').body, 'edited');
-  assert.equal(p.locks['sources:f1'], true);
-  p = updateStage(p, 'sources', { summary: '', assumptions: [], questions: [], items: [item('f1', { body: 'new' }), item('f2')] });
-  assert.equal(p.data.sources.items.find(i => i.id === 'f1').body, 'edited');
-  assert.equal(p.data.sources.items.length, 2);
+  p = updateStage(p, 'strategy', { summary: '', assumptions: [], questions: [], items: [item('f1', { body: 'mine' })] });
+  p = editItem(p, 'strategy', 'f1', { body: 'edited' });
+  assert.equal(p.data.strategy.items.find(i => i.id === 'f1').body, 'edited');
+  assert.equal(p.locks['strategy:f1'], true);
+  p = updateStage(p, 'strategy', { summary: '', assumptions: [], questions: [], items: [item('f1', { body: 'new' }), item('f2')] });
+  assert.equal(p.data.strategy.items.find(i => i.id === 'f1').body, 'edited');
+  assert.equal(p.data.strategy.items.length, 2);
 });
 
 test('editing an earlier stage marks later stages stale and unapproves them', () => {
   let p = createProject(SAMPLE, 'a');
   const d = { summary: '', assumptions: [], questions: [], items: [item('a')] };
-  p = updateStage(p, 'sources', d); p = updateStage(p, 'strategy', d);
-  p.approvals.strategy = true;
-  p = updateStage(p, 'sources', d);
-  assert.equal(p.stale.strategy, true);
-  assert.equal(p.approvals.strategy, false);
+  p = updateStage(p, 'strategy', d); p = updateStage(p, 'platforms', d);
+  p.approvals.platforms = true;
+  p = updateStage(p, 'strategy', d);
+  assert.equal(p.stale.platforms, true);
+  assert.equal(p.approvals.platforms, false);
 });
 
 test('a stage is only ready when earlier stages are approved and fresh', () => {
   const p = createProject(SAMPLE, 'a');
-  assert.equal(stageReady(p, 'sources'), true);
-  assert.equal(stageReady(p, 'strategy'), false);
-  p.approvals.sources = true;
   assert.equal(stageReady(p, 'strategy'), true);
+  assert.equal(stageReady(p, 'platforms'), false);
+  p.approvals.strategy = true;
+  assert.equal(stageReady(p, 'platforms'), true);
 });
 
 test('audit rejects overlong posts, missing CTA, guarantees and unknown evidence', () => {
