@@ -1,0 +1,10 @@
+import { z } from 'zod';
+export { websiteBriefSchema } from './website-brief.mjs';
+export type WebsiteField={value:string;quote:string};
+export type WebsiteResult={url:string;data:{name:WebsiteField;description:WebsiteField;audience:WebsiteField;features:WebsiteField[];cta:WebsiteField;ctaUrl:WebsiteField}};
+export const itemSchema=z.object({id:z.string().regex(/^[a-zA-Z0-9_-]+$/).max(80),title:z.string().max(200),body:z.string().max(12000),source:z.string().max(2000).default(''),evidence:z.array(z.string()).default([]),platform:z.string().max(80).default(''),date:z.string().max(10).default(''),time:z.string().max(5).default(''),hook:z.string().max(1000).default(''),cta:z.string().max(1000).default(''),hashtags:z.string().max(500).default(''),phase:z.string().max(100).default(''),shotList:z.string().max(4000).default(''),variant:z.string().max(4000).default(''),enabled:z.boolean().default(true),done:z.boolean().default(false)});
+export const stageSchema=z.object({summary:z.string().max(5000),assumptions:z.array(z.string().max(1000)).max(20),questions:z.array(z.string().max(1000)).max(5),items:z.array(itemSchema).min(1).max(100)});
+export type StageData=z.infer<typeof stageSchema>;
+export type Item=z.infer<typeof itemSchema>;
+export type Brief={name:string;description:string;url:string;readme:string;goal:string;audience:string;language:string;region:string;timezone:string;launchStage:string;cta:string;ctaUrl:string;budget:string;capacity:string;channels:string[];video:boolean;startDate:string;color:string;logo:string;screenshots:string[];deadline:string};
+export type Project={version:number;id:string;createdAt:string;updatedAt:string;brief:Brief;data:Record<string,StageData>;approvals:Record<string,boolean>;locks:Record<string,boolean>;stale:Record<string,boolean>;history:{stage:string;data:StageData;at:string}[]};
