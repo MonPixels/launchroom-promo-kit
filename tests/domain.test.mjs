@@ -56,3 +56,11 @@ test('backup validation rejects bad versions and ids', () => {
   assert.throws(() => validateBackup({ version: 1, id: '../x', brief: { name: 'n' }, data: {} }));
   assert.ok(validateBackup(createProject(SAMPLE, 'ok-1')));
 });
+
+test('platforms ranks at most three networks, each with a source link', () => {
+  const ok = { items: [item('p1', { source: 'https://business.x.com/en' })] };
+  assert.equal(audit('platforms', ok, []).length, 0);
+  assert.ok(audit('platforms', { items: [item('p1', { source: 'brief' })] }, []).length);
+  const four = { items: ['a', 'b', 'c', 'd'].map(id => item(id, { source: 'https://x.test/' + id })) };
+  assert.ok(audit('platforms', four, []).some(m => m.includes('at most three')));
+});
