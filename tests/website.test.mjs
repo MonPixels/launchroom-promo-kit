@@ -56,19 +56,31 @@ test('safe fetch pins resolved IPv4 and strips scripts/styles while preserving t
  const result=await fetchWebsite('https://example.com/',{resolve:publicDNS,requestHTTPS:transport({inspect:options=>options.lookup('example.com',{},(_e,address,family)=>{assert.equal(address,'93.184.216.34');assert.equal(family,4);})})});
  assert.equal(result.text,'Acme Notes & more');
 });
+test('page metadata is included in the extracted text',async()=>{
+ const html='<html><head><title>Acme &amp; Co</title><meta name="description" content="Notes for teams"><meta property="og:description" content=\'Share it\'></head><body><p>Body</p></body></html>';
+ const result=await fetchWebsite('https://example.com/',{resolve:publicDNS,requestHTTPS:transport({html})});
+ assert.equal(result.text,'Acme & Co Notes for teams Share it Body');
+});
 test('oversize abort preserves the actionable size error',async()=>{
  const requestHTTPS=(_url,_options,callback)=>{
   const r=new EventEmitter();r.setTimeout=()=>{};r.end=()=>queueMicrotask(()=>{
    const res=new EventEmitter();res.statusCode=200;res.headers={'content-type':'text/html'};
    res.destroy=()=>{res.emit('aborted');r.emit('close');};callback(res);
-   res.emit('data',Buffer.alloc(500001));
+   res.emit('data',Buffer.alloc(2000001));
   });return r;
  };
- await assert.rejects(fetchWebsite('https://example.com/',{resolve:publicDNS,requestHTTPS}),/Source exceeds 500 KB/);
+ await assert.rejects(fetchWebsite('https://example.com/',{resolve:publicDNS,requestHTTPS}),/Source exceeds 2 MB/);
 });
 
+test('fetch accepts pages above the old cap and at the 2 MB boundary',async()=>{
+ for(const bytes of [500001,2000000]) {
+  const html='<p>'+text+'</p>'+' '.repeat(bytes-Buffer.byteLength('<p>'+text+'</p>'));
+  const result=await extractWebsiteBrief('https://example.com/',{fetchPage:url=>fetchWebsite(url,{resolve:publicDNS,requestHTTPS:transport({html})}),generate:async()=>data()});
+  assert.equal(result.data.name.value,'Acme Notes');
+ }
+});
 test('safe fetch rejects redirects, error responses, non-text and oversized pages',async()=>{
  for(const status of [301,302,404,500])await assert.rejects(fetchWebsite('https://example.com/',{resolve:publicDNS,requestHTTPS:transport({status})}),/redirect or error/);
  await assert.rejects(fetchWebsite('https://example.com/',{resolve:publicDNS,requestHTTPS:transport({type:'application/pdf'})}),/HTML and plain text/);
- await assert.rejects(fetchWebsite('https://example.com/',{resolve:publicDNS,requestHTTPS:transport({html:'x'.repeat(500001)})}),/500 KB/);
+ await assert.rejects(fetchWebsite('https://example.com/',{resolve:publicDNS,requestHTTPS:transport({html:'x'.repeat(2000001)})}),/2 MB/);
 });

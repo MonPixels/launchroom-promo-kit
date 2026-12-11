@@ -14,7 +14,7 @@ An evidence-grounded promotion kit and social media campaign planner built with 
 
 On **New campaign → Product**, enter a public website URL and select **Generate from website**. Review the extracted name, description, audience, features and existing call to action alongside their source quotes, then select **Apply selected fields**. Existing inputs start unchecked; choosing one explicitly replaces it. Features append to notes. Your campaign goals, budget, capacity and channels are never inferred or changed.
 
-This reads a single HTML/plain-text page, not a full crawl or a browser-rendered site. Redirects are blocked: use the final URL. Missing facts stay blank. A valid server-side `OPENAI_API_KEY` is required for generation; manual entry still works without one. Website text is sent to OpenAI only when you request generation.
+This reads a single HTML/plain-text page up to 2 MB (2,000,000 bytes), not a full crawl or a browser-rendered site. Only the first 24,000 characters of cleaned text are sent to the AI. Redirects are blocked: use the final URL. Missing facts stay blank. A valid server-side `OPENAI_API_KEY` is required for generation; manual entry still works without one. Website text is sent to OpenAI only when you request generation.
 
 ## Requirements
 
