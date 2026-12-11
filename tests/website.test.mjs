@@ -56,6 +56,17 @@ test('safe fetch pins resolved IPv4 and strips scripts/styles while preserving t
  const result=await fetchWebsite('https://example.com/',{resolve:publicDNS,requestHTTPS:transport({inspect:options=>options.lookup('example.com',{},(_e,address,family)=>{assert.equal(address,'93.184.216.34');assert.equal(family,4);})})});
  assert.equal(result.text,'Acme Notes & more');
 });
+test('oversize abort preserves the actionable size error',async()=>{
+ const requestHTTPS=(_url,_options,callback)=>{
+  const r=new EventEmitter();r.setTimeout=()=>{};r.end=()=>queueMicrotask(()=>{
+   const res=new EventEmitter();res.statusCode=200;res.headers={'content-type':'text/html'};
+   res.destroy=()=>{res.emit('aborted');r.emit('close');};callback(res);
+   res.emit('data',Buffer.alloc(500001));
+  });return r;
+ };
+ await assert.rejects(fetchWebsite('https://example.com/',{resolve:publicDNS,requestHTTPS}),/Source exceeds 500 KB/);
+});
+
 test('safe fetch rejects redirects, error responses, non-text and oversized pages',async()=>{
  for(const status of [301,302,404,500])await assert.rejects(fetchWebsite('https://example.com/',{resolve:publicDNS,requestHTTPS:transport({status})}),/redirect or error/);
  await assert.rejects(fetchWebsite('https://example.com/',{resolve:publicDNS,requestHTTPS:transport({type:'application/pdf'})}),/HTML and plain text/);
